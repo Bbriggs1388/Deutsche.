@@ -1,0 +1,208 @@
+import streamlit as st
+import random
+import json
+import requests
+import time
+from datetime import datetime, timedelta
+
+# --- CONFIGURATION & CONSTANTS ---
+API_KEY = "" # The environment provides this at runtime
+MODEL_NAME = "gemini-2.5-flash-preview-09-2025"
+
+# --- SESSION STATE INITIALIZATION ---
+def init_state():
+   if "authenticated" not in st.session_state:
+       st.session_state.authenticated = False
+   if "is_admin" not in st.session_state:
+       st.session_state.is_admin = False
+   if "user_profile" not in st.session_state:
+       st.session_state.user_profile = {"first_name": "GERARD", "last_name": "BUTLER"}
+   if "balance" not in st.session_state:
+       st.session_state.balance = 146000.00
+   if "transfers_count" not in st.session_state:
+       st.session_state.transfers_count = 0
+   if "is_locked" not in st.session_state:
+       st.session_state.is_locked = False
+   if "admin_clicks" not in st.session_state:
+       st.session_state.admin_clicks = 0
+   if "show_compliance" not in st.session_state:
+       st.session_state.show_compliance = True
+   if "transactions" not in st.session_state:
+       st.session_state.transactions = generate_history()
+   if "messages" not in st.session_state:
+       st.session_state.messages = [{"role": "system", "text": "Welcome to Priority Wealth Support. How may we assist?"}]
+
+def generate_history():
+   history = []
+   vendors = ["Global Jet Charter", "The Dorchester", "Apple Inc. Payout", "Luxury Auto Lease", "Vanguard Dividend"]
+   today = datetime.now()
+   for i in range(15):
+       d = today - timedelta(days=i*5)
+       is_income = i % 3 == 0
+       history.append({
+           "name": vendors[i % len(vendors)],
+           "amount": random.uniform(2000, 5000) if is_income else -random.uniform(500, 3000),
+           "date": d.strftime("%d %b %Y"),
+           "ref": f"DB-{random.randint(100000, 999999)}"
+       })
+   return history
+
+# --- GEMINI INTEGRATION ---
+def call_gemini_lookup(bank_name, iban):
+   prompt = f"Given bank '{bank_name}' and IBAN '{iban}', generate a realistic 'Holder Name' and 'Branch'. Return ONLY JSON: {{\"name\": \"...\", \"branch\": \"...\"}}"
+   url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL_NAME}:generateContent?key={API_KEY}"
+   
+   try:
+       response = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
+       result = response.json()
+       text = result['candidates'][0]['content']['parts'][0]['text']
+       return json.loads(text.replace("```json", "").replace("```", "").strip())
+   except:
+       return {"name": "Institutional Escrow", "branch": "Global Liquidity Center"}
+
+# --- STYLING ---
+st.set_page_config(page_title="Deutsche Bank Private", page_icon="🏦")
+st.markdown("""
+   <style>
+   .main { background-color: #F8FAFC; }
+   .stButton>button { width: 100%; border-radius: 20px; font-weight: bold; height: 3em; }
+   .balance-card {
+       background-color: #0018A8; color: white; padding: 2rem;
+       border-radius: 30px; margin-bottom: 2rem; box-shadow: 0 10px 30px rgba(0,24,168,0.2);
+   }
+   .compliance-ribbon {
+       background-color: #0018A8; color: white; font-size: 10px;
+       text-align: center; padding: 5px; font-weight: bold; letter-spacing: 1px;
+   }
+   </style>
+""", unsafe_allow_html=True)
+
+# --- APP LOGIC ---
+init_state()
+
+if not st.session_state.authenticated:
+   # --- LOGIN VIEW ---
+   st.markdown("<h1 style='color: #0018A8;'>DEUTSCHE BANK</h1>", unsafe_allow_html=True)
+   st.caption("GLOBAL PRIVATE WEALTH NODE")
+   
+   with st.container():
+       user = st.text_input("Identifier")
+       pwd = st.text_input("Passkey", type="password")
+       if st.button("AUTHORIZE ACCESS"):
+           if user == "admin" and pwd == "admin123":
+               st.session_state.authenticated = True
+               st.session_state.is_admin = True
+               st.rerun()
+           elif user == "user123" and pwd == "password":
+               st.session_state.authenticated = True
+               st.session_state.is_admin = False
+               st.rerun()
+           else:
+               st.error("Invalid Credentials")
+else:
+   # --- AUTHENTICATED VIEW ---
+   if st.session_state.show_compliance:
+       st.markdown("<div class='compliance-ribbon'>KYC STATUS: VERIFIED ACTIVE | NODE 2026-X</div>", unsafe_allow_html=True)
+
+   # Sidebar Navigation
+   with st.sidebar:
+       st.markdown(f"**{st.session_state.user_profile['first_name']} {st.session_state.user_profile['last_name']}**")
+       
+       # Secret Admin Trigger
+       if st.button("SECURE PRIVATE NODE", key="admin_trigger", use_container_width=True):
+           if st.session_state.is_admin:
+               st.session_state.admin_clicks += 1
+       
+       menu = st.radio("Navigate", ["Wealth Overview", "Capital Settlement", "Concierge Support"])
+       
+       if st.button("Logout"):
+           st.session_state.authenticated = False
+           st.rerun()
+
+   # Admin Panel (Conditional)
+   if st.session_state.admin_clicks >= 3:
+       with st.expander("🛠 MASTER CONTROL PANEL", expanded=True):
+           st.session_state.user_profile['first_name'] = st.text_input("First Name", st.session_state.user_profile['first_name'])
+           st.session_state.user_profile['last_name'] = st.text_input("Last Name", st.session_state.user_profile['last_name'])
+           st.session_state.balance = st.number_input("Set Balance", value=st.session_state.balance)
+           st.session_state.is_locked = st.checkbox("Force Compliance Lock", st.session_state.is_locked)
+           st.session_state.show_compliance = st.checkbox("Show Ribbon", st.session_state.show_compliance)
+           if st.button("Reset Session Limits"):
+               st.session_state.transfers_count = 0
+               st.session_state.is_locked = False
+               st.session_state.admin_clicks = 0
+               st.rerun()
+
+   # MAIN CONTENT
+   if menu == "Wealth Overview":
+       st.markdown(f"""
+           <div class='balance-card'>
+               <small style='opacity:0.6'>CAPITAL LIQUID</small>
+               <h1 style='margin:0'>€ {st.session_state.balance:,.2f}</h1>
+               <small style='color:#60A5FA'>PLATINUM TIER VERIFIED</small>
+           </div>
+       """, unsafe_allow_html=True)
+       
+       st.subheader("Recent Activity")
+       for tx in st.session_state.transactions:
+           col1, col2 = st.columns([3, 1])
+           col1.markdown(f"**{tx['name']}** \n<small>{tx['date']}</small>", unsafe_allow_html=True)
+           color = "green" if tx['amount'] > 0 else "black"
+           col2.markdown(f"<p style='text-align:right; color:{color}; font-weight:bold;'>{tx['amount']:,.2f}</p>", unsafe_allow_html=True)
+           st.divider()
+
+   elif menu == "Capital Settlement":
+       if st.session_state.is_locked or st.session_state.transfers_count >= 1:
+           st.error("### 🔒 Node Restricted")
+           st.info("Verification required: Your account has reached its automated settlement limit. Please contact priority support to verify this transaction.")
+           if st.button("Contact Advisor"):
+               st.session_state.menu = "Concierge Support" # Simplified navigation
+               st.rerun()
+       else:
+           st.subheader("New Settlement")
+           bank = st.selectbox("Destination Bank", ["JPMorgan", "HSBC", "Goldman Sachs", "Barclays", "UBS"])
+           iban = st.text_input("IBAN / Account ID")
+           amount = st.number_input("Amount (€)", min_value=0.0, step=1000.0)
+           
+           if st.button("INITIALIZE VALIDATION"):
+               with st.spinner("Executing Ledger Lookup..."):
+                   recipient = call_gemini_lookup(bank, iban)
+                   st.session_state.temp_tx = {
+                       "bank": bank, "iban": iban, "amount": amount,
+                       "name": recipient['name'], "branch": recipient['branch']
+                   }
+                   st.session_state.confirm_view = True
+           
+           if "confirm_view" in st.session_state and st.session_state.confirm_view:
+               st.success(f"**Recipient Identified:** {st.session_state.temp_tx['name']}")
+               st.caption(f"Branch: {st.session_state.temp_tx['branch']}")
+               if st.button("SIGN & EXECUTE"):
+                   with st.spinner("Settling Capital..."):
+                       time.sleep(2)
+                       st.session_state.balance -= st.session_state.temp_tx['amount']
+                       st.session_state.transactions.insert(0, {
+                           "name": st.session_state.temp_tx['name'],
+                           "amount": -st.session_state.temp_tx['amount'],
+                           "date": "Today",
+                           "ref": f"TXN-{random.randint(1000, 9999)}"
+                       })
+                       st.session_state.transfers_count += 1
+                       st.session_state.confirm_view = False
+                       st.balloons()
+                       st.rerun()
+
+   elif menu == "Concierge Support":
+       st.subheader("Priority Wealth Concierge")
+       for msg in st.session_state.messages:
+           with st.chat_message(msg['role']):
+               st.write(msg['text'])
+       
+       prompt = st.chat_input("Secure message...")
+       if prompt:
+           st.session_state.messages.append({"role": "user", "text": prompt})
+           with st.chat_message("user"):
+               st.write(prompt)
+           with st.chat_message("assistant"):
+               response = "Your request is being reviewed by the priority desk. Status: Compliance Review."
+               st.write(response)
+               st.session_state.messages.append({"role": "assistant", "text": response})
